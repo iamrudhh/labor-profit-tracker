@@ -1,3 +1,3 @@
 [build]
   publish = "."
-  command = "sed -i \"s|SUPABASE_URL|$SUPABASE_URL|g; s|SUPABASE_ANON_KEY|$SUPABASE_ANON_KEY|g; s|APP_SECRET|$APP_SECRET|g\" index.html"
+  command = "node -e 'const fs = require(\"fs\"); let file = fs.readFileSync(\"index.html\", \"utf8\"); file = file.replace(/SUPABASE_URL/g, process.env.SUPABASE_URL || \"\").replace(/SUPABASE_ANON_KEY/g, process.env.SUPABASE_ANON_KEY || \"\").replace(/APP_SECRET/g, process.env.APP_SECRET || \"\"); fs.writeFileSync(\"index.html\", file);'"
