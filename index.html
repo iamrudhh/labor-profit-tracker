@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Labor Profit Tracker (Supabase Live Sync)</title>
+  <!-- Supabase JS Client Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --subtext: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --danger: #ef4444;
+      --success: #16a34a;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+      max-width: 1050px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    .status-badge {
+      font-size: 0.75rem;
+      background: #dcfce7;
+      color: #15803d;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+
+    /* Summary Grid */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .metrics {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 14px;
+      border-radius: var(--radius);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+
+    .card-title {
+      font-size: 0.75rem;
+      color: var(--subtext);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .card-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .card-value.profit { color: var(--success); }
+    .card-value.loss { color: var(--danger); }
+
+    /* Layout Structure */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 768px) {
+      .main-grid {
+        grid-template-columns: 320px 1fr;
+      }
+    }
+
+    /* Form Styles */
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--subtext);
+    }
+
+    label span {
+      font-weight: 400;
+      color: #94a3b8;
+    }
+
+    input, select, textarea {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      outline: none;
+      width: 100%;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 60px;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button.btn-add {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 12px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      margin-top: 6px;
+      transition: opacity 0.2s;
+    }
+
+    button.btn-add:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Filter Toolbar */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .filter-bar div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-bar input[type="date"] {
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      width: auto;
+    }
+
+    .btn-clear {
+      background: #e2e8f0;
+      border: none;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Table Container */
+    .table-card {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .table-container {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      padding: 10px 12px;
+      font-weight: 600;
+      color: var(--subtext);
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge-profit {
+      font-weight: 600;
+      color: var(--success);
+    }
+
+    .action-btn-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-edit {
+      background: #e0f2fe;
+      border: none;
+      color: #0284c7;
+      cursor: pointer;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+    }
+
+    .btn-delete {
+      background: #fee2e2;
+      border: none;
+      color: var(--danger);
+      cursor: pointer;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+    }
+
+    /* Modal Styles */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 420px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .modal-header h3 {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .btn-close-modal {
+      background: none;
+      border: none;
+      font-size: 1.2rem;
+      cursor: pointer;
+      color: var(--subtext);
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .btn-cancel {
+      background: #e2e8f0;
+      color: var(--text);
+      border: none;
+      padding: 10px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Labor Profit Tracker</h1>
+    <span class="status-badge">● Supabase Cloud Live</span>
+  </header>
+
+  <!-- Metrics Grid -->
+  <section class="metrics">
+    <div class="card">
+      <div class="card-title">Revenue</div>
+      <div class="card-value" id="totalRevenue">₹0</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Payouts</div>
+      <div class="card-value" id="totalPayouts">₹0</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Travel</div>
+      <div class="card-value" id="totalTravel">₹0</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Net Profit</div>
+      <div class="card-value profit" id="netProfit">₹0</div>
+    </div>
+  </section>
+
+  <div class="main-grid">
+    <!-- Entry Form -->
+    <div class="card">
+      <h2 style="font-size: 1rem; margin-bottom: 12px;">Add Work Entry</h2>
+      <form id="entryForm">
+        <div class="form-group">
+          <label>Work Date</label>
+          <input type="date" id="entryDate" required />
+        </div>
+
+        <div class="form-group">
+          <label>Site / Client Name</label>
+          <input type="text" id="siteName" placeholder="e.g. Eventz Square Kanchippura" required />
+        </div>
+
+        <div class="form-group">
+          <label>Boys' Names <span>(Separate by comma or new lines)</span></label>
+          <textarea id="boyNames" placeholder="e.g. Nafih, Rishad, Nihal" required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Phone Number <span>(Optional)</span></label>
+          <input type="tel" id="boyPhone" placeholder="e.g. 9876543210" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Client Fee/Boy (₹)</label>
+            <input type="number" id="clientCharge" value="450" required />
+          </div>
+          <div class="form-group">
+            <label>Wage Paid/Boy (₹)</label>
+            <input type="number" id="wagePaid" value="430" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Distance/Boy (KM)</label>
+            <input type="number" id="distanceKm" value="0" step="0.1" />
+          </div>
+          <div class="form-group">
+            <label>Rate/KM (₹)</label>
+            <input type="number" id="kmRate" value="2" step="0.5" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn-add" id="btnSubmit">Save Entries</button>
+      </form>
+    </div>
+
+    <!-- Table Container -->
+    <div class="card table-card">
+      <div class="filter-bar">
+        <label>Filter Logs:</label>
+        <div>
+          <input type="date" id="filterDate" onchange="renderApp()" />
+          <button type="button" class="btn-clear" onclick="clearFilter()">Show All</button>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Site</th>
+              <th>Boy</th>
+              <th>Billed</th>
+              <th>Paid</th>
+              <th>Travel</th>
+              <th>Profit</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody">
+            <tr><td colspan="8" style="text-align:center; padding: 20px;">Connecting to Cloud...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Entry Modal -->
+  <div class="modal-overlay" id="editModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit Entry</h3>
+        <button class="btn-close-modal" onclick="closeEditModal()">&times;</button>
+      </div>
+      <form id="editForm">
+        <input type="hidden" id="editEntryId" />
+
+        <div class="form-group">
+          <label>Work Date</label>
+          <input type="date" id="editEntryDate" required />
+        </div>
+
+        <div class="form-group">
+          <label>Site / Client Name</label>
+          <input type="text" id="editSiteName" required />
+        </div>
+
+        <div class="form-group">
+          <label>Boy Name</label>
+          <input type="text" id="editBoyName" required />
+        </div>
+
+        <div class="form-group">
+          <label>Phone Number</label>
+          <input type="tel" id="editBoyPhone" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Client Fee (₹)</label>
+            <input type="number" id="editClientCharge" required />
+          </div>
+          <div class="form-group">
+            <label>Wage Paid (₹)</label>
+            <input type="number" id="editWagePaid" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Distance (KM)</label>
+            <input type="number" id="editDistanceKm" step="0.1" />
+          </div>
+          <div class="form-group">
+            <label>Rate/KM (₹)</label>
+            <input type="number" id="editKmRate" step="0.5" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" onclick="closeEditModal()">Cancel</button>
+          <button type="submit" class="btn-add" id="btnUpdate" style="flex:1; margin-top:0;">Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "SUPABASE_ANON_KEY";
+    const APP_SECRET = "APP_SECRET"; // Custom header key for Supabase RLS
+
+    // Initialize Supabase with global headers
+    const { createClient } = supabase;
+    const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: {
+        headers: {
+          'x-app-secret': APP_SECRET
+        }
+      }
+    });
+
+    let entries = [];
+
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('entryDate').value = today;
+
+    const entryForm = document.getElementById('entryForm');
+    const editForm = document.getElementById('editForm');
+    const logsTableBody = document.getElementById('logsTableBody');
+    const filterDateInput = document.getElementById('filterDate');
+    const btnSubmit = document.getElementById('btnSubmit');
+    const btnUpdate = document.getElementById('btnUpdate');
+    const editModal = document.getElementById('editModal');
+
+    // Fetch entries from Supabase
+    async function fetchEntries() {
+      const { data, error } = await db
+        .from('labor_entries')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error("Error fetching data:", error);
+        logsTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--danger); padding:20px;">Error connecting to Supabase. Check your API keys or security header.</td></tr>`;
+        return;
+      }
+
+      entries = data || [];
+      renderApp();
+    }
+
+    // Subscribe to Live Sync Updates
+    db.channel('public:labor_entries')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'labor_entries' }, () => {
+        fetchEntries();
+      })
+      .subscribe();
+
+    function calculateEntry(entry) {
+      const travelCost = (entry.distance_km || 0) * (entry.km_rate || 0);
+      const totalCost = entry.wage_paid + travelCost;
+      const profit = entry.client_charge - totalCost;
+      return { travelCost, totalCost, profit };
+    }
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '-';
+      const [year, month, day] = dateStr.split('-');
+      return `${day}/${month}/${year}`;
+    }
+
+    function renderApp() {
+      const selectedFilter = filterDateInput.value;
+      const filtered = selectedFilter 
+        ? entries.filter(e => e.entry_date === selectedFilter)
+        : entries;
+
+      let revenue = 0;
+      let payouts = 0;
+      let travel = 0;
+
+      filtered.forEach(item => {
+        const calc = calculateEntry(item);
+        revenue += item.client_charge;
+        payouts += item.wage_paid;
+        travel += calc.travelCost;
+      });
+
+      const net = revenue - (payouts + travel);
+
+      document.getElementById('totalRevenue').textContent = `₹${revenue.toLocaleString()}`;
+      document.getElementById('totalPayouts').textContent = `₹${payouts.toLocaleString()}`;
+      document.getElementById('totalTravel').textContent = `₹${travel.toLocaleString()}`;
+      
+      const netProfitEl = document.getElementById('netProfit');
+      netProfitEl.textContent = `₹${net.toLocaleString()}`;
+      netProfitEl.className = `card-value ${net >= 0 ? 'profit' : 'loss'}`;
+
+      logsTableBody.innerHTML = '';
+
+      if (filtered.length === 0) {
+        logsTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 24px; color: var(--subtext);">No entries found.</td></tr>`;
+        return;
+      }
+
+      filtered.forEach((item) => {
+        const calc = calculateEntry(item);
+        const tr = document.createElement('tr');
+        
+        const phoneDisplay = item.boy_phone ? `<br><small style="color:var(--subtext)">${item.boy_phone}</small>` : '';
+
+        tr.innerHTML = `
+          <td><small style="color:var(--subtext); font-weight:600">${formatDate(item.entry_date)}</small></td>
+          <td><strong>${item.site_name}</strong></td>
+          <td>${item.boy_name}${phoneDisplay}</td>
+          <td>₹${item.client_charge}</td>
+          <td>₹${item.wage_paid}</td>
+          <td>₹${calc.travelCost} <small style="color:var(--subtext)">(${item.distance_km}km)</small></td>
+          <td class="${calc.profit >= 0 ? 'badge-profit' : ''}">₹${calc.profit}</td>
+          <td>
+            <div class="action-btn-group">
+              <button class="btn-edit" onclick="openEditModal('${item.id}')">Edit</button>
+              <button class="btn-delete" onclick="deleteEntry('${item.id}')">Delete</button>
+            </div>
+          </td>
+        `;
+        logsTableBody.appendChild(tr);
+      });
+    }
+
+    // Add Entries to Supabase (Handles Single or Multiple Boys)
+    entryForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = "Saving...";
+
+      const entryDate = document.getElementById('entryDate').value || today;
+      const siteName = document.getElementById('siteName').value.trim();
+      const rawBoyNames = document.getElementById('boyNames').value;
+      const boyPhone = document.getElementById('boyPhone').value.trim();
+      const clientCharge = parseFloat(document.getElementById('clientCharge').value) || 0;
+      const wagePaid = parseFloat(document.getElementById('wagePaid').value) || 0;
+      const distanceKm = parseFloat(document.getElementById('distanceKm').value) || 0;
+      const kmRate = parseFloat(document.getElementById('kmRate').value) || 0;
+
+      const boyNamesArray = rawBoyNames
+        .split(/[\n,]+/)
+        .map(name => name.trim())
+        .filter(name => name.length > 0);
+
+      if (boyNamesArray.length === 0) {
+        alert("Please enter at least one worker name.");
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = "Save Entries";
+        return;
+      }
+
+      const newEntries = boyNamesArray.map(boyName => ({
+        entry_date: entryDate,
+        site_name: siteName,
+        boy_name: boyName,
+        boy_phone: boyPhone,
+        client_charge: clientCharge,
+        wage_paid: wagePaid,
+        distance_km: distanceKm,
+        km_rate: kmRate
+      }));
+
+      const { error } = await db.from('labor_entries').insert(newEntries);
+
+      if (error) {
+        alert("Failed to save entries: " + error.message);
+      } else {
+        document.getElementById('boyNames').value = '';
+        document.getElementById('boyPhone').value = '';
+        document.getElementById('distanceKm').value = '0';
+        fetchEntries();
+      }
+
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = "Save Entries";
+    });
+
+    // Open Modal and Fill Data
+    function openEditModal(id) {
+      const entry = entries.find(e => e.id === id);
+      if (!entry) return;
+
+      document.getElementById('editEntryId').value = entry.id;
+      document.getElementById('editEntryDate').value = entry.entry_date || '';
+      document.getElementById('editSiteName').value = entry.site_name || '';
+      document.getElementById('editBoyName').value = entry.boy_name || '';
+      document.getElementById('editBoyPhone').value = entry.boy_phone || '';
+      document.getElementById('editClientCharge').value = entry.client_charge || 0;
+      document.getElementById('editWagePaid').value = entry.wage_paid || 0;
+      document.getElementById('editDistanceKm').value = entry.distance_km || 0;
+      document.getElementById('editKmRate').value = entry.km_rate || 0;
+
+      editModal.classList.add('active');
+    }
+
+    function closeEditModal() {
+      editModal.classList.remove('active');
+    }
+
+    // Update Single Entry in Supabase
+    editForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btnUpdate.disabled = true;
+      btnUpdate.textContent = "Updating...";
+
+      const id = document.getElementById('editEntryId').value;
+      const updatedFields = {
+        entry_date: document.getElementById('editEntryDate').value,
+        site_name: document.getElementById('editSiteName').value.trim(),
+        boy_name: document.getElementById('editBoyName').value.trim(),
+        boy_phone: document.getElementById('editBoyPhone').value.trim(),
+        client_charge: parseFloat(document.getElementById('editClientCharge').value) || 0,
+        wage_paid: parseFloat(document.getElementById('editWagePaid').value) || 0,
+        distance_km: parseFloat(document.getElementById('editDistanceKm').value) || 0,
+        km_rate: parseFloat(document.getElementById('editKmRate').value) || 0
+      };
+
+      const { error } = await db
+        .from('labor_entries')
+        .update(updatedFields)
+        .eq('id', id);
+
+      if (error) {
+        alert("Failed to update entry: " + error.message);
+      } else {
+        closeEditModal();
+        fetchEntries();
+      }
+
+      btnUpdate.disabled = false;
+      btnUpdate.textContent = "Update";
+    });
+
+    // Delete Entry from Supabase
+    async function deleteEntry(id) {
+      if (confirm("Are you sure you want to delete this entry?")) {
+        const { error } = await db.from('labor_entries').delete().eq('id', id);
+        if (error) {
+          alert("Failed to delete entry: " + error.message);
+        } else {
+          fetchEntries();
+        }
+      }
+    }
+
+    function clearFilter() {
+      filterDateInput.value = '';
+      renderApp();
+    }
+
+    // Initial Fetch
+    fetchEntries();
+  </script>
+</body>
+</html>
